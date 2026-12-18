@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title><!--TITLE--></title>
+    <meta
+      name="claude:search"
+      content="An interactive walkthrough of a merge request: a map of the modules it touches and the data flowing between them, with steps that follow the data, the real diff for each step, and questions to start interrogating the change. Like an annotated architecture diagram for code review."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#ffe3dc, #1c1512);
+        --ink: light-dark(#1a1817, #f6ebe6);
+        --soft: light-dark(#5b4f4b, #c9b9b2);
+        --card: light-dark(#fff5f1, #271d19);
+        --rule: light-dark(#e9c2b6, #4a3832);
+        --teal: light-dark(#0d7680, #5fc0c8);
+        --claret: light-dark(#990f3d, #f07a98);
+        --add: light-dark(#d3ede8, #14332f);
+        --del: light-dark(#f6d0da, #41202a);
+        --tint: light-dark(#cfe8e6, #163634);
+      }
+      :root[data-theme='light'] {
+        color-scheme: light;
+      }
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      html {
+        scroll-padding-top: 24px;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.55 'Libre Franklin',
+          system-ui,
+          sans-serif;
+        overflow-x: clip;
+      }
+      a {
+        color: var(--teal);
+      }
+      code,
+      pre {
+        font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+        font-size: 13px;
+      }
+      code {
+        overflow-wrap: anywhere;
+        background: var(--card);
+        padding: 0 3px;
+        border-radius: 3px;
+      }
+      header {
+        padding: 28px max(4vw, 16px) 18px;
+        border-bottom: 1px solid var(--rule);
+      }
+      h1 {
+        font-weight: 800;
+        font-size: clamp(26px, 3.4vw, 40px);
+        line-height: 1.08;
+        margin: 0 0 10px;
+        max-width: 30ch;
+      }
+      .lede {
+        font-size: 17px;
+        max-width: 72ch;
+        margin: 0 0 12px;
+      }
+      .stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 22px;
+        color: var(--soft);
+        font-size: 14px;
+      }
+      .stats b {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+        gap: 0;
+      }
+      #left {
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        overflow: auto;
+        padding: 16px max(2vw, 16px);
+        border-right: 1px solid var(--rule);
+      }
+      #right {
+        padding: 16px max(3vw, 16px) 40vh;
+      }
+      svg#map {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+      #bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 0 0 10px;
+      }
+      #bar button,
+      .btn {
+        font: inherit;
+        font-size: 14px;
+        min-height: 36px;
+        padding: 4px 12px;
+        border: 1px solid var(--rule);
+        background: var(--card);
+        color: var(--ink);
+        border-radius: 18px;
+        cursor: pointer;
+      }
+      #bar button[aria-current='true'] {
+        background: var(--ink);
+        color: var(--bg);
+        border-color: var(--ink);
+      }
+      button:focus-visible,
+      a:focus-visible,
+      .step:focus-visible {
+        outline: 3px solid var(--teal);
+        outline-offset: 2px;
+      }
+      .node {
+        cursor: pointer;
+      }
+      .node rect {
+        stroke: var(--ink);
+        stroke-width: 1.2;
+        fill: var(--card);
+      }
+      .node.added rect {
+        fill: var(--tint);
+        stroke: var(--teal);
+        stroke-width: 1.6;
+      }
+      .node.modified rect {
+        stroke: var(--teal);
+        stroke-width: 1.6;
+      }
+      .node.unchanged rect {
+        fill: none;
+        stroke-dasharray: 4 3;
+        stroke: var(--soft);
+      }
+      .node.deleted rect {
+        fill: var(--del);
+        stroke: var(--claret);
+        stroke-dasharray: 5 3;
+      }
+      .node text {
+        fill: var(--ink);
+        font-size: 13px;
+      }
+      .node .lab {
+        font-weight: 600;
+      }
+      .node .sub {
+        fill: var(--soft);
+        font-size: 11.5px;
+      }
+      .node.sel rect {
+        stroke-width: 3;
+      }
+      .layer text {
+        fill: var(--soft);
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+      .layer line {
+        stroke: var(--rule);
+      }
+      .edge {
+        cursor: pointer;
+      }
+      .edge path.vis {
+        fill: none;
+        stroke: var(--soft);
+        stroke-width: 1.4;
+        opacity: 0.55;
+      }
+      .edge path.hit {
+        fill: none;
+        stroke: transparent;
+        stroke-width: 12;
+      }
+      .edge.added path.vis {
+        stroke: var(--teal);
+        stroke-width: 2.2;
+        opacity: 1;
+      }
+      .edge.changed path.vis {
+        stroke: var(--teal);
+        stroke-dasharray: 6 4;
+        stroke-width: 2;
+        opacity: 1;
+      }
+      .edge.removed path.vis {
+        stroke: var(--claret);
+        stroke-dasharray: 3 4;
+        stroke-width: 2;
+        opacity: 1;
+      }
+      .edge text {
+        font-size: 12px;
+        fill: var(--ink);
+        paint-order: stroke;
+        stroke: var(--bg);
+        stroke-width: 5px;
+        stroke-linejoin: round;
+        display: none;
+      }
+      .edge.on text {
+        display: block;
+      }
+      .edge.sel path.vis {
+        stroke-width: 3.5;
+      }
+      .dim {
+        opacity: 0.16;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        font-size: 13px;
+        color: var(--soft);
+        margin: 6px 0 12px;
+      }
+      .legend span::before {
+        content: '';
+        display: inline-block;
+        width: 22px;
+        height: 0;
+        border-top: 2px solid var(--soft);
+        vertical-align: middle;
+        margin-right: 6px;
+      }
+      .legend .la::before {
+        border-color: var(--teal);
+      }
+      .legend .lc::before {
+        border-top-style: dashed;
+        border-color: var(--teal);
+      }
+      .legend .lr::before {
+        border-top-style: dotted;
+        border-color: var(--claret);
+      }
+      #detail {
+        border-top: 1px solid var(--rule);
+        padding-top: 12px;
+      }
+      #detail:empty {
+        display: none;
+      }
+      #detail h3 {
+        margin: 0 0 4px;
+        font-size: 18px;
+      }
+      .close {
+        float: right;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 13px;
+      }
+      td,
+      th {
+        text-align: left;
+        padding: 3px 6px;
+        border-bottom: 1px solid var(--rule);
+        vertical-align: top;
+      }
+      td.n {
+        text-align: right;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      .tw {
+        overflow-x: auto;
+      }
+      .step {
+        background: var(--card);
+        border: 1px solid var(--rule);
+        border-radius: 8px;
+        padding: 16px 18px;
+        margin: 0 0 16px;
+        scroll-margin-top: 16px;
+      }
+      .step.cur {
+        border-color: var(--ink);
+        box-shadow: 0 0 0 1px var(--ink);
+      }
+      .step h2 {
+        font-size: 20px;
+        line-height: 1.2;
+        margin: 0 0 8px;
+        font-weight: 800;
+      }
+      .step h2 small {
+        display: block;
+        font-size: 13px;
+        color: var(--soft);
+        font-weight: 600;
+        margin-bottom: 2px;
+      }
+      .step p {
+        margin: 0 0 10px;
+      }
+      h4 {
+        font-size: 14px;
+        margin: 14px 0 6px;
+      }
+      .ex {
+        margin: 0 0 10px;
+        border: 1px solid var(--rule);
+        border-radius: 6px;
+        background: var(--bg);
+      }
+      .ex summary {
+        font-size: 13px;
+        padding: 6px 8px;
+        cursor: pointer;
+        list-style-position: inside;
+      }
+      .ex pre {
+        margin: 0;
+        padding: 6px 0;
+        overflow-x: auto;
+        line-height: 1.45;
+        border-top: 1px solid var(--rule);
+      }
+      .ex pre span {
+        display: block;
+        padding: 0 10px;
+        white-space: pre;
+      }
+      .ex pre .a {
+        background: var(--add);
+      }
+      .ex pre .d {
+        background: var(--del);
+      }
+      .cut {
+        font-size: 12px;
+        color: var(--soft);
+        padding: 2px 10px 6px;
+      }
+      ol.qs {
+        padding-left: 20px;
+        margin: 0;
+      }
+      ol.qs li {
+        margin: 0 0 10px;
+      }
+      ol.qs .q {
+        font-weight: 600;
+      }
+      .ev {
+        font-size: 13px;
+      }
+      .ev a {
+        margin-right: 10px;
+      }
+      .aside h2 {
+        font-size: 18px;
+      }
+      @media (max-width: 1000px) {
+        main {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        #left {
+          position: sticky;
+          top: 0;
+          z-index: 2;
+          height: auto;
+          max-height: 46vh;
+          background: var(--bg);
+          border-right: 0;
+          border-bottom: 1px solid var(--rule);
+          padding: 8px 12px;
+        }
+        #left .legend {
+          display: none;
+        }
+        #detail:not(:empty) {
+          position: fixed;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          max-height: 55vh;
+          overflow: auto;
+          background: var(--card);
+          padding: 14px 16px;
+          border-top: 2px solid var(--ink);
+          z-index: 3;
+        }
+        #right {
+          padding-bottom: 60vh;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        html {
+          scroll-behavior: smooth;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1 id="title">Merge request walkthrough</h1>
+      <p class="lede" id="lede"></p>
+      <div class="stats" id="stats"></div>
+    </header>
+    <main>
+      <section id="left" aria-label="Map of the change">
+        <nav id="bar" aria-label="Steps"></nav>
+        <svg
+          id="map"
+          role="img"
+          aria-label="Modules the merge request touches, in layers, with arrows for the data flowing between them"
+        ></svg>
+        <div class="legend">
+          <span class="la">new flow</span><span class="lc">changed flow</span><span class="lr">removed flow</span
+          ><span>unchanged flow</span>
+        </div>
+        <div id="detail" aria-live="polite"></div>
+      </section>
+      <section id="right" aria-label="Steps"></section>
+    </main>
+    <script>
+      {
+        const W = /*WALKTHROUGH_DATA*/ null
+        const $ = id => document.getElementById(id)
+        const esc = s =>
+          String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+        const md = s =>
+          esc(s)
+            .replace(/`([^`]+)`/g, '<code>$1</code>')
+            .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+        const paras = s =>
+          String(s ?? '')
+            .split(/\n\s*\n/)
+            .map(p => `<p>${md(p)}</p>`)
+            .join('')
+        const num = n => n.toLocaleString('en')
+        const delta = x => (x.added || x.deleted ? `+${num(x.added)} −${num(x.deleted)}` : 'unchanged')
+        const link = p => `${W.mr.project}/-/blob/${p.status === 'deleted' ? W.mr.base : W.mr.head}/${p.path}#L${p.line}`
+        const short = p => `${p.path.split('/').pop()}:${p.line}`
+        const fileLink = f => `${W.mr.project}/-/blob/${f.status === 'deleted' ? W.mr.base : W.mr.head}/${f.path}`
+
+        $('title').textContent = W.mr.title
+        $('lede').innerHTML = md(W.summary)
+        $('stats').innerHTML = [
+          `<span><b>${num(W.totals.files)}</b> files</span>`,
+          `<span><b>${delta(W.totals)}</b> lines</span>`,
+          `<span><b>${W.nodes.length}</b> modules on the map</span>`,
+          W.aside?.length ? `<span><b>${W.aside.reduce((n, a) => n + a.files.length, 0)}</b> files set aside</span>` : '',
+          `<span><a href="${esc(W.mr.url)}">Open !${esc(W.mr.iid)} in GitLab</a></span>`,
+        ].join('')
+
+        // ---- map layout: one row per layer, nodes spread across it ----
+        // (arrows that skip a layer run down lanes at the right edge, so they never pass behind a box)
+        const VW = 1000,
+          LX = 150,
+          RH = 112,
+          NH = 54,
+          TOP = 18,
+          NR = 925
+        const pos = {}
+        W.layers.forEach((l, li) => {
+          const row = W.nodes.filter(n => n.layer === l.id)
+          const slot = (NR - LX) / Math.max(row.length, 1)
+          const w = Math.min(210, slot - 18)
+          row.forEach((n, i) => (pos[n.id] = { x: LX + slot * i + (slot - w) / 2, y: TOP + li * RH + (RH - NH) / 2 - 10, w, h: NH, li }))
+        })
+        const VH = TOP + W.layers.length * RH
+        // Spread each node's attachment points along its top and bottom so arrows don't stack.
+        const ports = {}
+        const port = (id, side, otherX, key) => (ports[id + side] ??= []).push({ key, otherX })
+        const sides = W.edges.map(e => {
+          const a = pos[e.from],
+            b = pos[e.to]
+          const s = a.li < b.li ? ['b', 't'] : a.li > b.li ? ['t', 'b'] : ['t', 't']
+          port(e.from, s[0], b.x, e.id + '>')
+          port(e.to, s[1], a.x, e.id + '<')
+          return s
+        })
+        const at = (id, side, key) => {
+          const list = (ports[id + side] ?? []).slice().sort((p, q) => p.otherX - q.otherX)
+          const p = pos[id],
+            i = list.findIndex(x => x.key === key),
+            n = list.length
+          return { x: p.x + p.w * (0.2 + (0.6 * (i + 1)) / (n + 1)), y: side === 'b' ? p.y + p.h : p.y }
+        }
+        const svg = $('map')
+        svg.setAttribute('viewBox', `0 0 ${VW} ${VH}`)
+        const layersSvg = W.layers
+          .map((l, li) => {
+            const y = TOP + li * RH
+            const words = String(l.name).split(' '),
+              lines = []
+            for (const w of words)
+              lines.length && (lines.at(-1) + ' ' + w).length <= 18 ? (lines[lines.length - 1] += ' ' + w) : lines.push(w)
+            return `<g class="layer">${li ? `<line x1="0" x2="${VW}" y1="${y - 4}" y2="${y - 4}"/>` : ''}${lines.map((t, k) => `<text x="4" y="${y + RH / 2 - 14 + k * 15}">${esc(t)}</text>`).join('')}</g>`
+          })
+          .join('')
+        const long = W.edges.filter(e => Math.abs(pos[e.from].li - pos[e.to].li) > 1).map(e => e.id)
+        const laneStep = Math.min(8, (VW - NR - 14) / Math.max(long.length, 1))
+        const edgesSvg = W.edges
+          .map((e, i) => {
+            const [sa, sb] = sides[i]
+            const a = at(e.from, sa, e.id + '>'),
+              b = at(e.to, sb, e.id + '<')
+            let d, mx, my
+            const k = long.indexOf(e.id)
+            if (k >= 0) {
+              const lane = NR + 10 + k * laneStep,
+                dir = sa === 'b' ? 1 : -1,
+                jog = 12 + (k % 4) * 4
+              const y1 = a.y + dir * jog,
+                y2 = b.y - dir * jog
+              d = `M${a.x},${a.y} V${y1} H${lane} V${y2} H${b.x} V${b.y}`
+              mx = (lane + b.x) / 2
+              my = y2 - 4
+            } else if (sa === 't' && sb === 't') {
+              const lift = 34
+              d = `M${a.x},${a.y} C${a.x},${a.y - lift} ${b.x},${b.y - lift} ${b.x},${b.y}`
+              mx = (a.x + b.x) / 2
+              my = a.y - lift * 0.75
+            } else {
+              const k = (b.y - a.y) * 0.5
+              d = `M${a.x},${a.y} C${a.x},${a.y + k} ${b.x},${b.y - k} ${b.x},${b.y}`
+              mx = (a.x + b.x) / 2
+              my = (a.y + b.y) / 2
+            }
+            return `<g class="edge ${esc(e.kind)}" data-edge="${esc(e.id)}" tabindex="0" role="button" aria-label="${esc(e.label)}"><path class="hit" d="${d}"/><path class="vis" d="${d}" marker-end="url(#ah-${esc(e.kind)})"/><text x="${mx}" y="${my}" text-anchor="middle">${esc(e.label)}</text></g>`
+          })
+          .join('')
+        const fit = (s, w, px) => (s.length * px > w ? s.slice(0, Math.max(3, Math.floor(w / px) - 1)) + '…' : s)
+        const nodesSvg = W.nodes
+          .map(n => {
+            const p = pos[n.id]
+            return `<g class="node ${esc(n.status)}" data-node="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(n.label)}"><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="6"/><text class="lab" x="${p.x + 10}" y="${p.y + 22}">${esc(fit(n.label, p.w - 18, 7.4))}</text><text class="sub" x="${p.x + 10}" y="${p.y + 41}">${esc(fit(n.files.length ? `${n.files.length} files · ${delta(n)}` : 'unchanged', p.w - 18, 6.4))}</text></g>`
+          })
+          .join('')
+        const marker = (k, c) =>
+          `<marker id="ah-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`
+        svg.innerHTML = `<defs>${marker('added', 'var(--teal)')}${marker('changed', 'var(--teal)')}${marker('removed', 'var(--claret)')}${marker('unchanged', 'var(--soft)')}</defs>${layersSvg}${edgesSvg}${nodesSvg}`
+
+        // ---- steps ----
+        const excerpt = p =>
+          `<details class="ex" open><summary><a href="${esc(link(p))}">${esc(p.path)}:${p.line}</a> · ${esc(p.status)}</summary><pre>${p.lines.map(l => `<span class="${l[0] === '+' ? 'a' : l[0] === '-' ? 'd' : ''}">${esc(l)}</span>`).join('')}</pre>${p.cut ? '<div class="cut">excerpt; open the link for the rest</div>' : ''}</details>`
+        const evidence = list =>
+          list?.length ? `<div class="ev">${list.map(p => `<a href="${esc(link(p))}">${esc(short(p))}</a>`).join('')}</div>` : ''
+        $('right').innerHTML =
+          W.steps
+            .map(
+              (s, i) => `<article class="step" id="step-${i + 1}" data-step="${i + 1}" tabindex="-1">
+<h2><small>Step ${i + 1} of ${W.steps.length}</small>${md(s.title)}</h2>${paras(s.text)}
+${s.show.length ? `<h4>What changed here</h4>${s.show.map(excerpt).join('')}` : ''}
+${s.questions?.length ? `<h4>Questions to start with</h4><ol class="qs">${s.questions.map(q => `<li><div class="q">${md(q.q)}</div>${q.a ? `<div>${md(q.a)}</div>` : ''}${evidence(q.at)}</li>`).join('')}</ol>` : ''}
+</article>`,
+            )
+            .join('') +
+          (W.aside?.length
+            ? `<article class="step aside" id="aside"><h2>Set aside</h2><p>Changed files not on the map, and why.</p><div class="tw"><table><thead><tr><th>Group</th><th>Files</th><th>Lines</th><th>Why</th></tr></thead><tbody>${W.aside.map(a => `<tr><td>${md(a.label)}</td><td class="n">${a.files.length}</td><td class="n">${delta(a)}</td><td>${md(a.why)}</td></tr>`).join('')}</tbody></table></div></article>`
+            : '') +
+          (W.notes?.length
+            ? `<article class="step" id="notes"><h2>Reviewer's notes</h2><ol class="qs">${W.notes.map(n => `<li><div>${md(n.text)}</div>${evidence(n.at)}</li>`).join('')}</ol></article>`
+            : '')
+
+        $('bar').innerHTML =
+          `<button type="button" data-go="0">Overview</button>` +
+          W.steps.map((s, i) => `<button type="button" data-go="${i + 1}" title="${esc(s.title)}">${i + 1}</button>`).join('')
+
+        // ---- state: which step is lit, which node or edge is open ----
+        let cur = 0
+        const nodeEls = [...svg.querySelectorAll('.node')],
+          edgeEls = [...svg.querySelectorAll('.edge')]
+        function light(i) {
+          cur = i
+          const s = W.steps[i - 1]
+          const ns = new Set(s ? s.nodes : W.nodes.map(n => n.id)),
+            es = new Set(s ? s.edges : [])
+          for (const g of nodeEls) g.classList.toggle('dim', !ns.has(g.dataset.node))
+          for (const g of edgeEls) {
+            g.classList.toggle('dim', !!s && !es.has(g.dataset.edge))
+            g.classList.toggle('on', es.has(g.dataset.edge))
+          }
+          for (const b of $('bar').children) b.setAttribute('aria-current', String(+b.dataset.go === i))
+          for (const a of document.querySelectorAll('.step[data-step]')) a.classList.toggle('cur', +a.dataset.step === i)
+        }
+        function go(i, scroll = true) {
+          light(i)
+          const name = i ? `step-${i}` : 'overview'
+          if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name)
+          if (scroll) (i ? $('step-' + i) : $('right')).scrollIntoView({ block: 'start' })
+          if (i) $('step-' + i).focus({ preventScroll: true })
+        }
+        function select(kind, id) {
+          for (const g of [...nodeEls, ...edgeEls]) g.classList.toggle('sel', g.dataset[kind] === id)
+          const close = `<button type="button" class="btn close" id="close">Close</button>`
+          if (kind === 'node') {
+            const n = W.nodes.find(x => x.id === id),
+              layer = W.layers.find(l => l.id === n.layer)
+            const flows = W.edges.filter(e => e.from === id || e.to === id)
+            $('detail').innerHTML =
+              `${close}<h3>${esc(n.label)}</h3><div class="ev">${esc(layer.name)} · ${n.files.length} changed files · ${delta(n)}</div>${n.role ? paras(n.role) : ''}
+${flows.length ? `<h4>Flows</h4><ul>${flows.map(e => `<li>${e.from === id ? '→ ' + esc(W.nodes.find(x => x.id === e.to).label) : '← ' + esc(W.nodes.find(x => x.id === e.from).label)}: ${esc(e.label)}</li>`).join('')}</ul>` : ''}
+<h4>Paths</h4><div class="ev">${n.paths.map(p => `<code>${esc(p)}</code>`).join(' ')}</div>
+${n.files.length ? `<h4>Changed files</h4><div class="tw"><table><tbody>${n.files.map(f => `<tr><td><a href="${esc(fileLink(f))}">${esc(f.path)}</a></td><td>${esc(f.status)}</td><td class="n">${delta(f)}</td></tr>`).join('')}</tbody></table></div>` : ''}`
+          } else {
+            const e = W.edges.find(x => x.id === id)
+            const from = W.nodes.find(x => x.id === e.from),
+              to = W.nodes.find(x => x.id === e.to)
+            $('detail').innerHTML =
+              `${close}<h3>${esc(from.label)} → ${esc(to.label)}</h3><div class="ev">${esc(e.kind)} flow: ${esc(e.label)}</div>${e.detail ? paras(e.detail) : ''}<h4>Where it happens</h4>${excerpt(e.at)}`
+          }
+          $('close').onclick = () => {
+            $('detail').innerHTML = ''
+            for (const g of [...nodeEls, ...edgeEls]) g.classList.remove('sel')
+          }
+        }
+        svg.addEventListener('click', ev => {
+          const g = ev.target.closest('[data-node],[data-edge]')
+          if (g) select(g.dataset.node ? 'node' : 'edge', g.dataset.node ?? g.dataset.edge)
+        })
+        svg.addEventListener('keydown', ev => {
+          const g = ev.target.closest('[data-node],[data-edge]')
+          if (g && (ev.key === 'Enter' || ev.key === ' ')) {
+            ev.preventDefault()
+            select(g.dataset.node ? 'node' : 'edge', g.dataset.node ?? g.dataset.edge)
+          }
+        })
+        $('bar').addEventListener('click', ev => {
+          const b = ev.target.closest('[data-go]')
+          if (b) go(+b.dataset.go)
+        })
+        document.addEventListener('keydown', ev => {
+          if (ev.target.closest('input,textarea,select') || ev.metaKey || ev.ctrlKey || ev.altKey) return
+          if (ev.key === 'ArrowRight' || ev.key === 'j') go(Math.min(cur + 1, W.steps.length))
+          if (ev.key === 'ArrowLeft' || ev.key === 'k') go(Math.max(cur - 1, 0))
+          if (ev.key === 'Escape') $('close')?.click()
+        })
+        const io = new IntersectionObserver(
+          entries => {
+            const top = entries.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
+            if (top) light(+top.target.dataset.step)
+          },
+          { rootMargin: '0px 0px -60% 0px' },
+        )
+        for (const a of document.querySelectorAll('.step[data-step]')) io.observe(a)
+        const fromHash = () => {
+          const m = location.hash.match(/^#step-(\d+)$/)
+          go(m ? Math.min(+m[1], W.steps.length) : 0, !!m)
+        }
+        addEventListener('hashchange', fromHash)
+        fromHash()
+        addEventListener('claude:export', e =>
+          e.detail.setRows(
+            '#right',
+            W.steps.map((s, i) => ({
+              Step: String(i + 1),
+              Title: s.title,
+              Text: s.text,
+              Code: s.show.map(p => `${p.path}:${p.line}`).join(', '),
+              Questions: (s.questions ?? []).map(q => `${q.q} ${q.a ?? ''}`).join(' | '),
+            })),
+          ),
+        )
+      }
+    </script>
+  </body>
+</html>
