@@ -22,7 +22,7 @@ default profile) and log in to every env in scope:
 ```bash
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
   --remote-debugging-port=9222 --user-data-dir=/tmp/sa-qa-profile \
-  https://<env> https://<comparison-env>
+  https://<env> https://<comparison-env>   # or http://localhost:3000 for a local run
 ```
 
 The profile persists in `/tmp/sa-qa-profile`, so logins survive between runs.
@@ -85,7 +85,8 @@ clicking:
 S=~/.pi/agent/skills/qa-run/scripts/report-url.mjs
 node $S decode '<url>' > req.json          # inspect / edit query, rollupsConfig, sort
 node $S encode '<url>' req.json            # same URL with the edited request
-node $S rehost '<url>' test5.dev.stylearcade.com   # same report on the comparison env
+node $S rehost '<url>' j                   # same report on the comparison env (short name, host or localhost)
+node $S tenant '<url>' demo3               # same report for another tenant
 ```
 
 Always start from a URL produced by the hand-off or the UI; read field ids

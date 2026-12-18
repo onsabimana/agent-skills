@@ -40,6 +40,9 @@ Refactors, library upgrades, performance or infra changes, deployment changes.
 
 - Verify: the same pages, reports and actions give the same result on the
   change env and the comparison env.
+- **Needs a comparison env.** If none is named, this type can only be a smoke
+  test (pages load, no errors, numbers internally consistent); say so in the
+  plan and ask whether the user wants to name one.
 - Build a parity matrix: tenants in scope × key screens (PLP list/image view,
   PDP, Rollups, Dashboard, Range Plan tabs, Forecasting, Reorder, WSSI, Admin)
   × a few representative reports (filters, time ranges, group-bys).
@@ -91,7 +94,7 @@ Local storage settings, saved views, URL sharing, multi-tab sync, concurrency.
 
 Load speed, slide-in speed, large dashboards, caching.
 
-- Verify against the hand-off's target or the comparison env: same action,
+- Verify against the hand-off's target or, if one is named, the comparison env: same action,
   same data, timed on both, at least 3 runs each, report median.
 - Edge cases: cold vs warm (cached) load, large tenant, many widgets/products,
   navigating back to a loaded page, memory growth over many items if relevant.
@@ -132,7 +135,8 @@ app.json / tenant config driven behaviour.
 Redesigns, component library migrations, sharing app, print views.
 
 - Verify: screenshots at 1920×1080 and the sizes the hand-off names (and 1366×768,
-  tablet width if responsive), compared with the comparison env.
+  tablet width if responsive), compared with the comparison env if one is
+  named, otherwise against the hand-off's screenshots/description.
 - Edge cases: long text, many items, empty state, dark/odd data, hover and focus
   states, dialogs and popovers position.
 - Verify: mostly `visual`; ask the user (`human`) where taste matters.
