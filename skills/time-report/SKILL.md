@@ -57,8 +57,18 @@ Announce before running: "Generating report for Monday DD.MM – Day DD.MM."
 
 ### Step 2 — Run enrich.js
 
+> **Tool location:** the reporting tool is personal and never committed. It lives in the
+> git-ignored folder `tools/misc/time/.data/` of the stylearcade repo, so it survives
+> branch switches and works from **any branch**. The folder is self-contained (its own
+> `sources/`, `blocks.js`, `bedrock.js`, `credentials.js`, …) and does not use the
+> committed `tools/misc/time/*` files. It only needs the repo's `node_modules`,
+> `ts-packages/dist` (built) and `tools/credentials.json5`.
+> Run it from the stylearcade repo root. If `tools/misc/time/.data/enrich.js` is missing
+> (e.g. fresh clone), stop and ask the user to restore it. Do not use
+> `tools/misc/time/time.js` instead.
+
 ```bash
-node tools/misc/time/enrich.js [flags]
+node tools/misc/time/.data/enrich.js [flags]
 ```
 
 This is the single command that does everything:
